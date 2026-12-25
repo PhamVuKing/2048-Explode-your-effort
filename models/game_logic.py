@@ -189,6 +189,151 @@ class Game2048:
         self.target_score *= 2
 
 
+BOMB_INTERVAL = 7
+
+BOMB_DELTAS = {
+    'up': (-1, 0),
+    'down': (1, 0),
+    'left': (0, -1),
+    'right': (0, 1),
+}
+
+
+class MovingBombGame(Game2048):
+    def __init__(self, size=4):
+        super().__init__(size)
+        self.bomb_pos = (random.randrange(self.size), random.randrange(self.size))
+        self.bomb_countdown = BOMB_INTERVAL
+        self.explosion_stages = None
+
+    def _snapshot(self):
+        return (
+            copy.deepcopy(self.board),
+            self.score,
+            tuple(self.bomb_pos),
+            self.bomb_countdown,
+        )
+
+    def _push_undo(self):
+        self.undo_stack.append(self._snapshot())
+        if len(self.undo_stack) > self.MAX_UNDO_STEPS:
+            self.undo_stack = self.undo_stack[-self.MAX_UNDO_STEPS:]
+
+    def move_bomb(self, direction):
+        if direction not in BOMB_DELTAS:
+            return
+        dr, dc = BOMB_DELTAS[direction]
+        br, bc = self.bomb_pos
+        new_r = max(0, min(self.size - 1, br + dr))
+        new_c = max(0, min(self.size - 1, bc + dc))
+        self.bomb_pos = (new_r, new_c)
+
+    def explode_bomb(self):
+        br, bc = self.bomb_pos
+        r_start = max(0, br - 1)
+        r_end = min(self.size - 1, br + 1)
+        c_start = max(0, bc - 1)
+        c_end = min(self.size - 1, bc + 1)
+
+        max_val = 0
+        candidates = []
+        for r in range(r_start, r_end + 1):
+            for c in range(c_start, c_end + 1):
+                val = self.board[r][c]
+                if val > max_val:
+                    max_val = val
+                    candidates = [(r, c)]
+                elif val == max_val and max_val > 0:
+                    candidates.append((r, c))
+
+        exploded_pos = None
+        if max_val > 0:
+            if (br, bc) in candidates:
+                target = (br, bc)
+            else:
+                target = random.choice(candidates)
+            tr, tc = target
+            self.board[tr][tc] = 0
+            exploded_pos = target
+
+        self.bomb_countdown = BOMB_INTERVAL
+        return exploded_pos
+
+    def move(self, direction):
+        if direction not in move_actions:
+            return False
+
+        new_board, turn_score, moved = move_actions[direction](self.board)
+        if not moved:
+            return False
+
+        self.explosion_stages = None
+        self._push_undo()
+        self.redo_stack.clear()
+
+        self.board = new_board
+        self.score += turn_score
+
+        self.move_bomb(direction)
+        self.bomb_countdown -= 1
+
+        if self.bomb_countdown <= 0:
+            stage_1 = (
+                copy.deepcopy(self.board),
+                self.score,
+                tuple(self.bomb_pos),
+                0,
+                None,
+            )
+            exploded_pos = self.explode_bomb()
+            stage_2 = (
+                copy.deepcopy(self.board),
+                self.score,
+                tuple(self.bomb_pos),
+                self.bomb_countdown,
+                exploded_pos,
+            )
+            self.spawn_tile()
+            stage_3 = (
+                copy.deepcopy(self.board),
+                self.score,
+                tuple(self.bomb_pos),
+                self.bomb_countdown,
+                None,
+            )
+            self.explosion_stages = [stage_1, stage_2, stage_3]
+        else:
+            self.spawn_tile()
+
+        return True
+
+    def undo(self):
+        if not self.undo_stack:
+            return False
+
+        self.explosion_stages = None
+        self.redo_stack.append(self._snapshot())
+        board, score, bomb_pos, bomb_countdown = copy.deepcopy(self.undo_stack.pop())
+        self.board = board
+        self.score = score
+        self.bomb_pos = tuple(bomb_pos)
+        self.bomb_countdown = bomb_countdown
+        return True
+
+    def redo(self):
+        if not self.redo_stack:
+            return False
+
+        self.explosion_stages = None
+        self._push_undo()
+        board, score, bomb_pos, bomb_countdown = copy.deepcopy(self.redo_stack.pop())
+        self.board = board
+        self.score = score
+        self.bomb_pos = tuple(bomb_pos)
+        self.bomb_countdown = bomb_countdown
+        return True
+
+
 if __name__ == "__main__":
     game = Game2048(size=4)
     key_map = {'w': 'up', 's': 'down', 'a': 'left', 'd': 'right'}

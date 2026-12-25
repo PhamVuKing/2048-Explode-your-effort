@@ -17,7 +17,7 @@ class PlayerManager:
         return username.strip().lower() in self.players
 
 
-    def create_player(self, username, board_size = 4):
+    def create_player(self, username, board_size = 4, game_mode='classic'):
         display_name = username.strip()
         cleaned_username = username.strip().lower()
 
@@ -27,14 +27,19 @@ class PlayerManager:
         elif self.player_exists(username):
             return False, 'Tên người chơi đã tồn tại'
 
+        valid_mode = game_mode if game_mode in ('classic', 'moving_bomb') else 'classic'
+
         self.players[cleaned_username] = {
             'username': display_name,
             'board_size': board_size,
+            'game_mode': valid_mode,
             'score': 0,
             'high_score': 0,
             'board': [],
             'undo_stack': [],
-            'redo_stack': []
+            'redo_stack': [],
+            'bomb_pos': None,
+            'bomb_countdown': None,
         }
         
         save_encrypted_json(self.filepath, self.players)

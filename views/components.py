@@ -1,3 +1,7 @@
+from pathlib import Path
+
+BOMB_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "icons" / "bomb.png"
+
 TILE_COLORS = {
     0: ('#1E3773', '#1E3773'),
     2: ('#DCE2F2', '#001949'),
@@ -41,3 +45,7 @@ def get_tile_font(value, board_size):
     else:
         size = base_size
     return ("Arial", size, "bold")
+
+def get_bomb_icon_size(board_size):
+    tile_span = 420 / board_size
+    return max(12, int(tile_span * 0.28))
